@@ -160,7 +160,7 @@ async function callOpenRouter(query, config) {
       throw new Error('OpenRouter rejected the API key. Check OPENROUTER_API_KEY in .env.');
     }
     if (response.status === 429) {
-      throw new Error('The free OpenRouter model is rate-limited right now. Wait a moment or try again later.');
+      throw new Error('Wait a moment or try again later.');
     }
     if (response.status === 404) {
       throw new Error(`OpenRouter model "${config.model}" is unavailable. Pick another free model from https://openrouter.ai/models and set OPENROUTER_MODEL.`);
