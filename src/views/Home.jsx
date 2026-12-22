@@ -14,7 +14,6 @@ function Home() {
   const [loadingLabel, setLoadingLabel] = useState('');
   const [displayTitle, setDisplayTitle] = useState(`${RANDOM_MEALS} random meals`);
   const [errorMessage, setErrorMessage] = useState('');
-  const [aiEnabled, setAiEnabled] = useState(false);
   const [aiError, setAiError] = useState('');
 
   useEffect(() => {
@@ -67,28 +66,22 @@ function Home() {
     }
   };
 
-  const searchMeals = async (query, useAi) => {
+  const searchMeals = async (query) => {
     setLoading(true);
     setLoadingLabel('');
     setErrorMessage('');
     setAiError('');
     try {
-      if (useAi) {
-        setLoadingLabel('Asking the AI chef for a recipe...');
-        setMeals([await fetchAiRecipe(query)]);
-        return;
-      }
-
       let results = await fetchMeals('/search.php', { s: query });
 
       if (results.length === 0) {
-        setLoadingLabel('No database match. Asking the AI chef for a local recipe...');
+        setLoadingLabel('Looking for a local recipe...');
         try {
           results = [await fetchAiRecipe(query)];
         } catch (aiFailure) {
           setMeals([]);
           setAiError(
-            `No database match found, and the AI chef is unavailable: ${aiFailure.message || 'unknown error'}`,
+            `No meals found for that dish. ${aiFailure.message || 'Recipe lookup is unavailable right now.'}`,
           );
           return;
         }
@@ -111,27 +104,21 @@ function Home() {
       setDisplayTitle(`${RANDOM_MEALS} random meals`);
       return;
     }
-    searchMeals(query, aiEnabled);
+    searchMeals(query);
     setDisplayTitle(`Meals for “${query}”`);
   };
 
   return (
     <div>
       <h1 className="page-heading">Find something worth cooking.</h1>
-      <SearchForm
-        search={search}
-        setSearch={setSearch}
-        handleSearch={handleSearch}
-        aiEnabled={aiEnabled}
-        setAiEnabled={setAiEnabled}
-      />
+      <SearchForm search={search} setSearch={setSearch} handleSearch={handleSearch} />
       {loading ? (
         <Spinner label={loadingLabel} />
       ) : (
         <section aria-labelledby="meal-results-title">
           <h2 id="meal-results-title" className="section-heading">{displayTitle}</h2>
           {errorMessage && <p className="error-message" role="alert">{errorMessage}</p>}
-          {aiError && <p className="error-message" role="alert">{aiError}</p>}
+          {aiError && <p className="status-message" role="status">{aiError}</p>}
           <div className="meal-grid">
             {meals.length > 0 ? (
               meals.map((meal) => <MealCard key={meal.idMeal} meal={meal} />)

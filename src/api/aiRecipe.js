@@ -53,6 +53,9 @@ export async function fetchAiRecipe(query) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (response.status === 404) {
+      throw new Error('Recipe lookup is not available on this deployment yet.');
+    }
     throw new Error(data.error || `The AI recipe service returned ${response.status}.`);
   }
 

@@ -1,7 +1,7 @@
 const OLLAMA_DEFAULT_URL = 'http://localhost:11434';
 const OLLAMA_DEFAULT_MODEL = 'llama3.2';
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_DEFAULT_MODEL = 'meta-llama/llama-3.3-70b-instruct:free';
+const OPENROUTER_DEFAULT_MODEL = 'google/gemma-4-31b-it:free';
 const MAX_QUERY_LENGTH = 200;
 const MAX_BODY_LENGTH = 16 * 1024;
 
@@ -57,6 +57,21 @@ export function resolveAiConfig(env = {}) {
   throw new Error(`Unsupported AI_PROVIDER "${explicit}". Use "ollama" or "openrouter".`);
 }
 
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isAbortError(error) {
+  return error?.name === 'AbortError' || error?.name === 'TimeoutError';
+}
+
 function contentToText(content) {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
@@ -71,7 +86,7 @@ async function callOllama(query, config) {
   let response;
 
   try {
-    response = await fetch(`${config.baseUrl}/api/chat`, {
+    response = await fetchWithTimeout(`${config.baseUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -84,10 +99,9 @@ async function callOllama(query, config) {
           { role: 'user', content: `Dish or search request: ${query}` },
         ],
       }),
-      signal: AbortSignal.timeout(180000),
-    });
+    }, 180000);
   } catch (error) {
-    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+    if (isAbortError(error)) {
       throw new Error('Ollama took too long to answer. On a CPU-only machine try a smaller model such as llama3.2 or qwen2.5:3b, or use a free OpenRouter model.');
     }
     throw new Error(
@@ -115,7 +129,7 @@ async function callOpenRouter(query, config) {
   let response;
 
   try {
-    response = await fetch(OPENROUTER_URL, {
+    response = await fetchWithTimeout(OPENROUTER_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${config.apiKey}`,
@@ -131,10 +145,9 @@ async function callOpenRouter(query, config) {
           { role: 'user', content: `Dish or search request: ${query}` },
         ],
       }),
-      signal: AbortSignal.timeout(90000),
-    });
+    }, 90000);
   } catch (error) {
-    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+    if (isAbortError(error)) {
       throw new Error('The free AI model took too long to answer. Please try again.');
     }
     throw new Error('Could not reach OpenRouter. Check your internet connection and try again.');
@@ -148,6 +161,9 @@ async function callOpenRouter(query, config) {
     }
     if (response.status === 429) {
       throw new Error('The free OpenRouter model is rate-limited right now. Wait a moment or try again later.');
+    }
+    if (response.status === 404) {
+      throw new Error(`OpenRouter model "${config.model}" is unavailable. Pick another free model from https://openrouter.ai/models and set OPENROUTER_MODEL.`);
     }
     const upstream = data?.error?.message || `status ${response.status}`;
     throw new Error(`OpenRouter request failed: ${upstream}`);
@@ -299,6 +315,20 @@ export async function generateAiRecipe(query, env = {}) {
 }
 
 async function readRequestBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      if (!req.body.trim()) return {};
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        throw new Error('Request body must be valid JSON.');
+      }
+    }
+    if (typeof req.body === 'object') {
+      return req.body;
+    }
+  }
+
   let raw = '';
 
   for await (const chunk of req) {
@@ -317,18 +347,47 @@ async function readRequestBody(req) {
   }
 }
 
-function sendJson(res, status, payload) {
+function validateBody(body) {
+  const query = typeof body?.query === 'string'
+    ? body.query.replace(/\s+/g, ' ').trim()
+    : '';
+
+  if (!query) return { error: 'Provide a dish name or search query.' };
+  if (query.length > MAX_QUERY_LENGTH) {
+    return { error: `Keep the search under ${MAX_QUERY_LENGTH} characters.` };
+  }
+  return { query };
+}
+
+function failureStatus(error) {
+  const message = error instanceof Error ? error.message : 'The AI recipe service failed.';
+  const isSetupError = message.startsWith('Unsupported AI_PROVIDER') || message.includes('is not set');
+  return { status: isSetupError ? 503 : 502, message };
+}
+
+function sendJson(res, status, payload, extraHeaders = {}) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  Object.entries(extraHeaders).forEach(([key, value]) => res.setHeader(key, value));
   res.end(JSON.stringify(payload));
+}
+
+function jsonResponse(payload, status, extraHeaders = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...extraHeaders,
+    },
+  });
 }
 
 export function createAiRecipeHandler(env = {}) {
   return async function aiRecipeHandler(req, res) {
     if (req.method !== 'POST') {
-      res.setHeader('Allow', 'POST');
-      sendJson(res, 405, { error: 'Use POST to request an AI recipe.' });
+      sendJson(res, 405, { error: 'Use POST to request an AI recipe.' }, { Allow: 'POST' });
       return;
     }
 
@@ -340,17 +399,9 @@ export function createAiRecipeHandler(env = {}) {
       return;
     }
 
-    const query = typeof body.query === 'string'
-      ? body.query.replace(/\s+/g, ' ').trim()
-      : '';
-
-    if (!query) {
-      sendJson(res, 400, { error: 'Provide a dish name or search query.' });
-      return;
-    }
-
-    if (query.length > MAX_QUERY_LENGTH) {
-      sendJson(res, 400, { error: `Keep the search under ${MAX_QUERY_LENGTH} characters.` });
+    const { query, error: validationMessage } = validateBody(body);
+    if (validationMessage) {
+      sendJson(res, 400, { error: validationMessage });
       return;
     }
 
@@ -358,9 +409,34 @@ export function createAiRecipeHandler(env = {}) {
       const result = await generateAiRecipe(query, env);
       sendJson(res, 200, result);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'The AI recipe service failed.';
-      const isSetupError = message.startsWith('Unsupported AI_PROVIDER') || message.includes('is not set');
-      sendJson(res, isSetupError ? 503 : 502, { error: message });
+      const failure = failureStatus(error);
+      sendJson(res, failure.status, { error: failure.message });
     }
   };
+}
+
+export async function handleAiRecipeRequest(request, env = {}) {
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Use POST to request an AI recipe.' }, 405, { Allow: 'POST' });
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Request body must be valid JSON.' }, 400);
+  }
+
+  const { query, error: validationMessage } = validateBody(body);
+  if (validationMessage) {
+    return jsonResponse({ error: validationMessage }, 400);
+  }
+
+  try {
+    const result = await generateAiRecipe(query, env);
+    return jsonResponse(result, 200);
+  } catch (error) {
+    const failure = failureStatus(error);
+    return jsonResponse({ error: failure.message }, failure.status);
+  }
 }

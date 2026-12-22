@@ -446,36 +446,6 @@ img {
   text-align: center;
 }
 
-.ai-toggle {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 4px;
-  color: var(--text-muted);
-  font-size: 0.925rem;
-  line-height: 1.35;
-  cursor: pointer;
-}
-
-.ai-toggle input {
-  width: 18px;
-  height: 18px;
-  margin: 2px 0 0;
-  flex: 0 0 auto;
-  accent-color: var(--accent);
-}
-
-.ai-toggle strong {
-  display: block;
-  color: var(--text);
-  font-weight: 700;
-}
-
-.ai-toggle-hint {
-  display: block;
-}
-
 .ai-badge {
   justify-self: start;
   align-self: start;
