@@ -1,6 +1,9 @@
 import { Link } from 'react-router-dom';
 
 function MealCard({ meal }) {
+  const preview = meal.aiDescription
+    || (meal.strInstructions ? `${meal.strInstructions.substring(0, 96)}...` : '');
+
   return (
     <article className="meal-card">
       <Link className="meal-card-link" to={`/meal/${meal.idMeal}`}>
@@ -14,9 +17,10 @@ function MealCard({ meal }) {
           />
         )}
         <div className="meal-card-content">
+          {meal.isAiGenerated && <span className="ai-badge">AI recipe</span>}
           <h2 className="meal-card-title">{meal.strMeal}</h2>
-          {meal.strInstructions && (
-            <p className="meal-card-copy">{meal.strInstructions.substring(0, 96)}...</p>
+          {preview && (
+            <p className="meal-card-copy">{preview}</p>
           )}
         </div>
       </Link>

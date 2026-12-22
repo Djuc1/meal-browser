@@ -435,6 +435,118 @@ img {
   min-height: 220px;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 12px;
+}
+
+.spinner-label {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.925rem;
+  text-align: center;
+}
+
+.ai-toggle {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 0.925rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.ai-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.ai-toggle strong {
+  display: block;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.ai-toggle-hint {
+  display: block;
+}
+
+.ai-badge {
+  justify-self: start;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #7c6421;
+  border-radius: 999px;
+  padding: 2px 10px;
+  color: var(--accent);
+  background: rgba(255, 207, 72, 0.1);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ai-notice {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid #7c6421;
+  border-radius: var(--radius-small);
+  background: rgba(255, 207, 72, 0.08);
+}
+
+.ai-notice p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.details-description {
+  max-width: 65ch;
+  margin: 0 0 20px;
+  color: var(--text-muted);
+}
+
+.details-placeholder {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: radial-gradient(circle at 30% 20%, #25424c, var(--surface));
+  color: var(--text-muted);
+  font-weight: 700;
+  text-align: center;
+}
+
+.details-placeholder-mark {
+  color: var(--accent);
+  font-family: var(--display);
+  font-size: clamp(4rem, 10vw, 7rem);
+  line-height: 1;
+}
+
+.tips-list {
+  max-width: 65ch;
+  margin: 0 0 24px;
+  padding-left: 20px;
+  color: var(--text-muted);
+}
+
+.tips-list li + li {
+  margin-top: 6px;
 }
 
 .spinner-ring {
